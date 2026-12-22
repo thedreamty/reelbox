@@ -1,20 +1,77 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
   <defs>
-    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#3584e4"/>
-      <stop offset="100%" stop-color="#1c71d8"/>
+    <!-- Deep midnight-indigo to violet backdrop -->
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#3d3846"/>
+      <stop offset="52%" stop-color="#241f31"/>
+      <stop offset="100%" stop-color="#191624"/>
     </linearGradient>
-    <linearGradient id="shade" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#1a5fb4" stop-opacity="0"/>
-      <stop offset="100%" stop-color="#1a5fb4" stop-opacity="0.45"/>
+    <!-- Soft outer glow behind reel -->
+    <radialGradient id="glow" cx="50%" cy="38%" r="46%">
+      <stop offset="0%" stop-color="#ff7800" stop-opacity="0.34"/>
+      <stop offset="60%" stop-color="#e01b24" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#241f31" stop-opacity="0"/>
+    </radialGradient>
+    <!-- Metallic film reel body -->
+    <linearGradient id="reel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="55%" stop-color="#deddda"/>
+      <stop offset="100%" stop-color="#9a9996"/>
+    </linearGradient>
+    <!-- Warm coral-amber accent hub -->
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffbe6f"/>
+      <stop offset="45%" stop-color="#ff7800"/>
+      <stop offset="100%" stop-color="#e66100"/>
+    </linearGradient>
+    <!-- Lower box front lip -->
+    <linearGradient id="boxFront" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#3584e4"/>
+      <stop offset="100%" stop-color="#1a5fb4"/>
+    </linearGradient>
+    <linearGradient id="boxTop" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#62a0ea"/>
+      <stop offset="100%" stop-color="#3584e4"/>
     </linearGradient>
   </defs>
-  <rect x="12" y="12" width="104" height="104" rx="24" fill="url(#bg)"/>
-  <rect x="12" y="12" width="104" height="104" rx="24" fill="url(#shade)"/>
-  <rect x="12" y="12" width="104" height="104" rx="24" fill="none" stroke="#ffffff" stroke-opacity="0.2" stroke-width="2"/>
-  <rect x="30" y="34" width="68" height="60" rx="14" fill="#ffffff" fill-opacity="0.16"/>
-  <path d="M64 36 L64 74" stroke="#ffffff" stroke-width="10" stroke-linecap="round"/>
-  <path d="M46 60 L64 78 L82 60" fill="none" stroke="#ffffff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M42 90 L86 90" stroke="#ffffff" stroke-width="9" stroke-linecap="round" stroke-opacity="0.9"/>
+
+  <!-- Base rounded square -->
+  <rect x="10" y="10" width="108" height="108" rx="26" fill="url(#bg)"/>
+  <rect x="10" y="10" width="108" height="108" rx="26" fill="url(#glow)"/>
+  <rect x="10" y="10" width="108" height="108" rx="26" fill="none" stroke="#ffffff" stroke-opacity="0.14" stroke-width="2"/>
+
+  <!-- Film tape tail sliding into the box -->
+  <path d="M90 54 C99 54 102 62 102 74 L94 74 C94 66 92 62 86 62 Z" fill="#f6d32d" opacity="0.9"/>
+
+  <!-- Upper film reel peeking out of the box -->
+  <circle cx="64" cy="54" r="32" fill="#0d0b14" opacity="0.45"/>
+  <circle cx="64" cy="51" r="31" fill="url(#reel)"/>
+  <circle cx="64" cy="51" r="27" fill="none" stroke="#ffffff" stroke-opacity="0.5" stroke-width="1.5"/>
+
+  <!-- Reel perforations -->
+  <circle cx="64" cy="32" r="5.5" fill="#241f31"/>
+  <circle cx="46" cy="45" r="5.5" fill="#241f31"/>
+  <circle cx="82" cy="45" r="5.5" fill="#241f31"/>
+  <circle cx="52" cy="66" r="5.5" fill="#241f31"/>
+  <circle cx="76" cy="66" r="5.5" fill="#241f31"/>
+
+  <!-- Vibrant center hub -->
+  <circle cx="64" cy="51" r="12" fill="url(#accent)"/>
+  <circle cx="64" cy="51" r="4.5" fill="#241f31"/>
+
+  <!-- Sleek front box tray catching the reel -->
+  <rect x="20" y="69" width="88" height="10" rx="5" fill="url(#boxTop)"/>
+  <rect x="22" y="73" width="84" height="33" rx="11" fill="url(#boxFront)"/>
+  <!-- Subtle tray shadow under rim -->
+  <rect x="22" y="73" width="84" height="4" fill="#134582" opacity="0.35"/>
+  <!-- Box specular edge -->
+  <rect x="22" y="73" width="84" height="33" rx="11" fill="none" stroke="#ffffff" stroke-opacity="0.2" stroke-width="1.5"/>
+
+  <!-- Crisp recessed down-chevron notch on the front of the box -->
+  <path d="M53 84 L64 95 L75 84" fill="none" stroke="#ffffff" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M64 78 L64 92" stroke="#ffffff" stroke-width="6.5" stroke-linecap="round"/>
+
+  <!-- Tiny status LED dot -->
+  <circle cx="94" cy="95" r="3" fill="#57e389"/>
 </svg>

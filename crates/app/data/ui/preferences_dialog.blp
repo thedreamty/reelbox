@@ -8,11 +8,22 @@ Adw.PreferencesDialog preferences_dialog {
     title: "General";
     icon-name: "preferences-system-symbolic";
 
-    Adw.PreferencesGroup lang_group {
-      title: "Language";
+    Adw.PreferencesGroup general_group {
+      title: "General";
 
       Adw.ComboRow language_row {
-        title: "Interface language";
+        title: "Language";
+      }
+
+      Adw.ActionRow updates_row {
+        title: "Updates";
+
+        [suffix]
+        Gtk.Button check_updates_button {
+          label: "Check";
+          valign: center;
+          styles ["pill"]
+        }
       }
     }
 
@@ -26,6 +37,7 @@ Adw.PreferencesDialog preferences_dialog {
         [suffix]
         Gtk.Button choose_dir_btn {
           valign: center;
+          styles ["pill"]
           child: Adw.ButtonContent choose_dir_content {
             icon-name: "folder-symbolic";
             label: "Choose";
@@ -77,10 +89,44 @@ Adw.PreferencesDialog preferences_dialog {
         [suffix]
         Gtk.Button ytdlp_action_btn {
           valign: center;
-          styles ["suggested-action"]
+          styles ["suggested-action", "pill"]
           child: Adw.ButtonContent ytdlp_action_content {
             icon-name: "folder-download-symbolic";
             label: "Install";
+          };
+        }
+      }
+
+      Adw.ActionRow ytdlp_progress_row {
+        visible: false;
+        title: "Progress";
+
+        [suffix]
+        Gtk.Label ytdlp_pct_label {
+          label: "0%";
+          styles ["meta-badge"]
+        }
+      }
+
+      Adw.ExpanderRow ytdlp_log_expander {
+        visible: false;
+        title: "Install log";
+        expanded: true;
+
+        Gtk.ScrolledWindow ytdlp_prefs_log_scroll {
+          height-request: 130;
+          margin-top: 6;
+          margin-bottom: 6;
+          margin-start: 8;
+          margin-end: 8;
+          hscrollbar-policy: automatic;
+          vscrollbar-policy: automatic;
+
+          child: Gtk.TextView ytdlp_prefs_log_view {
+            editable: false;
+            cursor-visible: false;
+            wrap-mode: word_char;
+            styles ["log-view"]
           };
         }
       }
@@ -100,24 +146,6 @@ Adw.PreferencesDialog preferences_dialog {
 
       Adw.EntryRow proxy_row {
         title: "Proxy";
-      }
-    }
-
-    Adw.PreferencesGroup updates_group {
-      title: "Updates";
-
-      Adw.ActionRow update_row {
-        title: "Reelbox";
-        subtitle: "";
-
-        [suffix]
-        Gtk.Button check_update_btn {
-          valign: center;
-          child: Adw.ButtonContent check_update_content {
-            icon-name: "view-refresh-symbolic";
-            label: "Check";
-          };
-        }
       }
     }
   }

@@ -152,6 +152,24 @@ pub struct DownloadRequest {
     pub playlist_end: Option<u32>,
     pub cookies_from_browser: BrowserCookies,
     pub proxy: Option<String>,
+    /// Override max video height in pixels (e.g., 2160, 1440, 1080, 720, 480, 360).
+    pub max_height: Option<u32>,
+    /// Override max frame rate (e.g., 60, 30, 24).
+    pub max_fps: Option<u32>,
+    /// Override max total bitrate in Mbps (converted to kbps for yt-dlp `tbr<=`).
+    pub max_bitrate_mbps: Option<u32>,
+    /// Override merge output container ("mp4", "mkv", "webm").
+    pub video_container: Option<String>,
+    /// Override audio format ("mp3", "opus", "m4a", "flac", "wav").
+    pub audio_format: Option<String>,
+    /// Optional time section to download (e.g. "00:30-01:45").
+    pub clip_range: Option<String>,
+    /// Remove sponsor/intro/outro segments using SponsorBlock.
+    pub sponsorblock_remove: bool,
+    /// Subtitle language filter ("auto", "ru", "en", "all").
+    pub subtitle_lang: String,
+    /// Save subtitles as external .srt instead of embedding.
+    pub subtitles_separate: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

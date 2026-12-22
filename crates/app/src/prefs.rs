@@ -3,28 +3,38 @@ use gtk4::prelude::*;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 use reelbox_core::config::TEMPLATE_PRESETS;
-use reelbox_core::{deps, BrowserCookies, Config, Language, ToolStatus};
+use reelbox_core::deps::{self, InstallEvent};
+use reelbox_core::{BrowserCookies, Config, Language, ToolStatus};
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use crate::i18n::{set_language, tr};
-use crate::updater::{self, UpdateStatus};
+use crate::window::{
+    post_toast, sync_prefs_update_button, trigger_appimage_update, trigger_update_check,
+    UpdateState,
+};
 use crate::{runtime, RESOURCE_PREFIX, VERSION};
 
-pub fn show_preferences(
-    parent: &adw::ApplicationWindow,
-    config: Rc<RefCell<Config>>,
-    ytdlp_status: Rc<RefCell<ToolStatus>>,
-    on_tools_changed: Rc<dyn Fn(ToolStatus)>,
-    on_lang_changed: Rc<dyn Fn()>,
-) {
+pub struct PrefsContext {
+    pub parent: adw::ApplicationWindow,
+    pub toast_overlay: adw::ToastOverlay,
+    pub config: Rc<RefCell<Config>>,
+    pub ytdlp_status: Rc<RefCell<ToolStatus>>,
+    pub update_state: Rc<RefCell<UpdateState>>,
+    pub on_tools_changed: Rc<dyn Fn(ToolStatus)>,
+    pub on_lang_changed: Rc<dyn Fn()>,
+}
+
+pub fn show_preferences(ctx: PrefsContext) {
     let builder =
         gtk4::Builder::from_resource(&format!("{RESOURCE_PREFIX}/ui/preferences_dialog.ui"));
 
     let dialog: adw::PreferencesDialog = builder.object("preferences_dialog").unwrap();
     let general_page: adw::PreferencesPage = builder.object("general_page").unwrap();
-    let lang_group: adw::PreferencesGroup = builder.object("lang_group").unwrap();
+    let general_group: adw::PreferencesGroup = builder.object("general_group").unwrap();
     let language_row: adw::ComboRow = builder.object("language_row").unwrap();
+    let updates_row: adw::ActionRow = builder.object("updates_row").unwrap();
+    let check_updates_button: gtk4::Button = builder.object("check_updates_button").unwrap();
     let downloads_group: adw::PreferencesGroup = builder.object("downloads_group").unwrap();
     let download_dir_row: adw::ActionRow = builder.object("download_dir_row").unwrap();
     let choose_dir_btn: gtk4::Button = builder.object("choose_dir_btn").unwrap();
@@ -39,17 +49,19 @@ pub fn show_preferences(
     let ytdlp_row: adw::ActionRow = builder.object("ytdlp_row").unwrap();
     let ytdlp_action_btn: gtk4::Button = builder.object("ytdlp_action_btn").unwrap();
     let ytdlp_action_content: adw::ButtonContent = builder.object("ytdlp_action_content").unwrap();
+    let ytdlp_progress_row: adw::ActionRow = builder.object("ytdlp_progress_row").unwrap();
+    let ytdlp_pct_label: gtk4::Label = builder.object("ytdlp_pct_label").unwrap();
+    let ytdlp_log_expander: adw::ExpanderRow = builder.object("ytdlp_log_expander").unwrap();
+    let ytdlp_prefs_log_view: gtk4::TextView = builder.object("ytdlp_prefs_log_view").unwrap();
+    let ytdlp_prefs_log_scroll: gtk4::ScrolledWindow =
+        builder.object("ytdlp_prefs_log_scroll").unwrap();
     let ffmpeg_row: adw::ActionRow = builder.object("ffmpeg_row").unwrap();
     let network_group: adw::PreferencesGroup = builder.object("network_group").unwrap();
     let cookies_row: adw::ComboRow = builder.object("cookies_row").unwrap();
     let proxy_row: adw::EntryRow = builder.object("proxy_row").unwrap();
-    let updates_group: adw::PreferencesGroup = builder.object("updates_group").unwrap();
-    let update_row: adw::ActionRow = builder.object("update_row").unwrap();
-    let check_update_btn: gtk4::Button = builder.object("check_update_btn").unwrap();
-    let check_update_content: adw::ButtonContent = builder.object("check_update_content").unwrap();
 
     // Populate models
-    let lang_model = gtk4::StringList::new(&["Auto", "English", "Русский"]);
+    let lang_model = gtk4::StringList::new(&[tr("Auto", "Авто"), "English", "Русский"]);
     language_row.set_model(Some(&lang_model));
 
     let template_labels = [
@@ -80,8 +92,9 @@ pub fn show_preferences(
     let apply_labels = {
         let dialog = dialog.clone();
         let general_page = general_page.clone();
-        let lang_group = lang_group.clone();
+        let general_group = general_group.clone();
         let language_row = language_row.clone();
+        let updates_row = updates_row.clone();
         let downloads_group = downloads_group.clone();
         let download_dir_row = download_dir_row.clone();
         let choose_dir_content = choose_dir_content.clone();
@@ -92,17 +105,21 @@ pub fn show_preferences(
         let default_thumb_row = default_thumb_row.clone();
         let default_subs_row = default_subs_row.clone();
         let tools_group = tools_group.clone();
+        let ytdlp_progress_row = ytdlp_progress_row.clone();
+        let ytdlp_log_expander = ytdlp_log_expander.clone();
         let network_group = network_group.clone();
         let cookies_row = cookies_row.clone();
         let proxy_row = proxy_row.clone();
-        let updates_group = updates_group.clone();
-        let update_row = update_row.clone();
-        let check_update_content = check_update_content.clone();
+        let check_updates_button = check_updates_button.clone();
+        let update_state = ctx.update_state.clone();
         move || {
             dialog.set_title(tr("Preferences", "Настройки"));
             general_page.set_title(tr("General", "Общие"));
-            lang_group.set_title(tr("Language", "Язык"));
-            language_row.set_title(tr("Interface language", "Язык интерфейса"));
+            general_group.set_title(tr("General", "Общие"));
+            language_row.set_title(tr("Language", "Язык"));
+            updates_row.set_title(tr("Updates", "Обновления"));
+            updates_row.set_subtitle(&format!("{} {VERSION}", tr("Version", "Версия")));
+            sync_prefs_update_button(&update_state, &check_updates_button);
             downloads_group.set_title(tr("Downloads", "Загрузки"));
             download_dir_row.set_title(tr("Download folder", "Папка загрузок"));
             choose_dir_content.set_label(tr("Choose", "Выбрать"));
@@ -113,19 +130,18 @@ pub fn show_preferences(
             default_thumb_row.set_title(tr("Embed thumbnail", "Встраивать обложку"));
             default_subs_row.set_title(tr("Download subtitles", "Скачивать субтитры"));
             tools_group.set_title(tr("Tools", "Инструменты"));
+            ytdlp_progress_row.set_title(tr("Progress", "Прогресс"));
+            ytdlp_log_expander.set_title(tr("Install log", "Лог установки"));
             network_group.set_title(tr("Cookies & Proxy", "Cookies и прокси"));
             cookies_row.set_title(tr("Cookies from browser", "Cookies из браузера"));
             proxy_row.set_title(tr("Proxy", "Прокси"));
-            updates_group.set_title(tr("Updates", "Обновления"));
-            update_row.set_subtitle(&format!("{} {VERSION}", tr("Version", "Версия")));
-            check_update_content.set_label(tr("Check", "Проверить"));
         }
     };
     apply_labels();
 
     // Initialize values from config
     {
-        let cfg = config.borrow();
+        let cfg = ctx.config.borrow();
         let lang_idx = match cfg.language {
             Language::Auto => 0,
             Language::En => 1,
@@ -178,7 +194,7 @@ pub fn show_preferences(
             }
         }
     };
-    render_ytdlp_row(&ytdlp_status.borrow());
+    render_ytdlp_row(&ctx.ytdlp_status.borrow());
 
     // Probe ffmpeg
     {
@@ -204,11 +220,11 @@ pub fn show_preferences(
 
     // Language change
     {
-        let config = config.clone();
+        let config = ctx.config.clone();
         let apply_labels = apply_labels.clone();
-        let on_lang_changed = on_lang_changed.clone();
+        let on_lang_changed = ctx.on_lang_changed.clone();
         let render_ytdlp_row = render_ytdlp_row.clone();
-        let ytdlp_status = ytdlp_status.clone();
+        let ytdlp_status = ctx.ytdlp_status.clone();
         language_row.connect_selected_notify(move |row| {
             let lang = match row.selected() {
                 1 => Language::En,
@@ -227,11 +243,57 @@ pub fn show_preferences(
         });
     }
 
+    // Periscope-style AppImage updater button
+    {
+        let parent = ctx.parent.clone();
+        let toast_overlay = ctx.toast_overlay.clone();
+        let update_state = ctx.update_state.clone();
+        let dialog_weak = dialog.downgrade();
+        check_updates_button.connect_clicked(move |btn| {
+            let prefs_dlg = dialog_weak.upgrade();
+            let (ready_target, pending_update) = {
+                let st = update_state.borrow();
+                (st.ready_target.clone(), st.pending_update.clone())
+            };
+            if let Some(target) = ready_target {
+                if let Err(err) = crate::updater::restart_into(&target) {
+                    post_toast(
+                        &toast_overlay,
+                        prefs_dlg.as_ref(),
+                        adw::Toast::builder().title(err).timeout(5).build(),
+                    );
+                } else if let Some(app) = parent.application() {
+                    app.quit();
+                }
+                return;
+            }
+            if let Some(info) = pending_update {
+                trigger_appimage_update(
+                    update_state.clone(),
+                    &parent,
+                    &toast_overlay,
+                    prefs_dlg.as_ref(),
+                    Some(btn),
+                    info,
+                );
+                return;
+            }
+            trigger_update_check(
+                update_state.clone(),
+                &parent,
+                &toast_overlay,
+                prefs_dlg.as_ref(),
+                Some(btn),
+                true,
+            );
+        });
+    }
+
     // Choose download folder
     {
-        let config = config.clone();
+        let config = ctx.config.clone();
         let download_dir_row = download_dir_row.clone();
-        let parent = parent.clone();
+        let parent = ctx.parent.clone();
         choose_dir_btn.connect_clicked(move |_| {
             let file_dialog = gtk4::FileDialog::builder()
                 .title(tr("Choose download folder", "Выберите папку загрузок"))
@@ -258,7 +320,7 @@ pub fn show_preferences(
 
     // Template selection
     {
-        let config = config.clone();
+        let config = ctx.config.clone();
         let custom_template_row = custom_template_row.clone();
         template_row.connect_selected_notify(move |row| {
             let idx = row.selected() as usize;
@@ -275,7 +337,7 @@ pub fn show_preferences(
     }
 
     {
-        let config = config.clone();
+        let config = ctx.config.clone();
         custom_template_row.connect_changed(move |entry| {
             let text = entry.text().to_string();
             if !text.trim().is_empty() {
@@ -288,7 +350,7 @@ pub fn show_preferences(
 
     // Concurrent downloads
     {
-        let config = config.clone();
+        let config = ctx.config.clone();
         concurrent_row.connect_value_notify(move |row| {
             let mut cfg = config.borrow_mut();
             cfg.max_concurrent = (row.value().round() as u32).clamp(1, 4);
@@ -298,7 +360,7 @@ pub fn show_preferences(
 
     // Defaults
     {
-        let config = config.clone();
+        let config = ctx.config.clone();
         default_metadata_row.connect_active_notify(move |row| {
             let mut cfg = config.borrow_mut();
             cfg.embed_metadata = row.is_active();
@@ -306,7 +368,7 @@ pub fn show_preferences(
         });
     }
     {
-        let config = config.clone();
+        let config = ctx.config.clone();
         default_thumb_row.connect_active_notify(move |row| {
             let mut cfg = config.borrow_mut();
             cfg.embed_thumbnail = row.is_active();
@@ -314,7 +376,7 @@ pub fn show_preferences(
         });
     }
     {
-        let config = config.clone();
+        let config = ctx.config.clone();
         default_subs_row.connect_active_notify(move |row| {
             let mut cfg = config.borrow_mut();
             cfg.download_subtitles = row.is_active();
@@ -324,7 +386,7 @@ pub fn show_preferences(
 
     // Cookies & proxy
     {
-        let config = config.clone();
+        let config = ctx.config.clone();
         cookies_row.connect_selected_notify(move |row| {
             if let Some(&c) = BrowserCookies::ALL.get(row.selected() as usize) {
                 let mut cfg = config.borrow_mut();
@@ -334,7 +396,7 @@ pub fn show_preferences(
         });
     }
     {
-        let config = config.clone();
+        let config = ctx.config.clone();
         proxy_row.connect_changed(move |entry| {
             let mut cfg = config.borrow_mut();
             cfg.proxy = entry.text().to_string();
@@ -342,209 +404,123 @@ pub fn show_preferences(
         });
     }
 
-    // Install / Update yt-dlp
+    // Install / Update yt-dlp with live progress and logs
     {
         let ytdlp_action_btn = ytdlp_action_btn.clone();
         let ytdlp_action_content = ytdlp_action_content.clone();
         let ytdlp_row = ytdlp_row.clone();
+        let ytdlp_progress_row = ytdlp_progress_row.clone();
+        let ytdlp_pct_label = ytdlp_pct_label.clone();
+        let ytdlp_log_expander = ytdlp_log_expander.clone();
+        let ytdlp_prefs_log_view = ytdlp_prefs_log_view.clone();
+        let ytdlp_prefs_log_scroll = ytdlp_prefs_log_scroll.clone();
         let dialog = dialog.clone();
-        let ytdlp_status = ytdlp_status.clone();
-        let on_tools_changed = on_tools_changed.clone();
+        let ytdlp_status = ctx.ytdlp_status.clone();
+        let on_tools_changed = ctx.on_tools_changed.clone();
         let render_ytdlp_row = render_ytdlp_row.clone();
 
         ytdlp_action_btn.connect_clicked(move |btn| {
             btn.set_sensitive(false);
             ytdlp_action_content.set_label(tr("Downloading…", "Скачивание…"));
             ytdlp_row.set_subtitle(tr("Downloading yt-dlp…", "Скачивание yt-dlp…"));
+            ytdlp_progress_row.set_visible(true);
+            ytdlp_progress_row.set_subtitle(tr("Starting…", "Запуск…"));
+            ytdlp_pct_label.set_label("0%");
+            ytdlp_log_expander.set_visible(true);
+            ytdlp_log_expander.set_expanded(true);
+            ytdlp_prefs_log_view.buffer().set_text("");
 
-            let (tx, rx) = async_channel::bounded(1);
+            enum Msg {
+                Ev(InstallEvent),
+                Done(reelbox_core::Result<ToolStatus>),
+            }
+
+            let (tx, rx) = async_channel::unbounded::<Msg>();
             runtime().spawn(async move {
-                let res = deps::install_or_update_ytdlp().await;
-                let _ = tx.send(res).await;
+                let tx_cb = tx.clone();
+                let res = deps::install_or_update_ytdlp_with_progress(move |ev| {
+                    let _ = tx_cb.try_send(Msg::Ev(ev));
+                })
+                .await;
+                let _ = tx.send(Msg::Done(res)).await;
             });
 
             let btn = btn.clone();
             let ytdlp_row = ytdlp_row.clone();
+            let ytdlp_progress_row = ytdlp_progress_row.clone();
+            let ytdlp_pct_label = ytdlp_pct_label.clone();
+            let ytdlp_prefs_log_view = ytdlp_prefs_log_view.clone();
+            let ytdlp_prefs_log_scroll = ytdlp_prefs_log_scroll.clone();
             let dialog = dialog.clone();
             let ytdlp_status = ytdlp_status.clone();
             let on_tools_changed = on_tools_changed.clone();
             let render_ytdlp_row = render_ytdlp_row.clone();
 
             glib::spawn_future_local(async move {
-                if let Ok(res) = rx.recv().await {
-                    match res {
-                        Ok(st) => {
-                            *ytdlp_status.borrow_mut() = st.clone();
-                            render_ytdlp_row(&st);
-                            on_tools_changed(st.clone());
-                            let ver = st.version.as_deref().unwrap_or("?");
-                            dialog.add_toast(adw::Toast::new(&format!(
-                                "{} ({ver})",
-                                tr("yt-dlp is ready", "yt-dlp готов")
-                            )));
+                while let Ok(msg) = rx.recv().await {
+                    match msg {
+                        Msg::Ev(InstallEvent::Log(line)) => {
+                            append_log_line(&ytdlp_prefs_log_view, &ytdlp_prefs_log_scroll, &line);
                         }
-                        Err(e) => {
-                            ytdlp_row.set_subtitle(&e.to_string());
-                            render_ytdlp_row(&ytdlp_status.borrow());
-                            ytdlp_row.set_subtitle(&e.to_string());
-                            dialog.add_toast(adw::Toast::new(tr(
-                                "Failed to download yt-dlp",
-                                "Не удалось скачать yt-dlp",
-                            )));
+                        Msg::Ev(InstallEvent::Progress { fraction, label }) => {
+                            let pct = (fraction * 100.0).round() as i32;
+                            ytdlp_pct_label.set_label(&format!("{pct}%"));
+                            ytdlp_progress_row.set_subtitle(&label);
                         }
-                    }
-                    btn.set_sensitive(true);
-                }
-            });
-        });
-    }
-
-    // Check for AppImage / Reelbox updates
-    {
-        type PendingUpdate = (String, String, Option<String>);
-        let pending_update: Rc<RefCell<Option<PendingUpdate>>> = Rc::new(RefCell::new(None));
-        let check_update_content = check_update_content.clone();
-        let update_row = update_row.clone();
-        let dialog = dialog.clone();
-
-        check_update_btn.connect_clicked(move |btn| {
-            // If an update is already found, install or open releases page.
-            let pending = pending_update.borrow().clone();
-            if let Some((ver, url, sha_url)) = pending {
-                if let Some(target) = updater::detect_appimage_target() {
-                    if !url.is_empty() && url.ends_with(".AppImage") {
-                        btn.set_sensitive(false);
-                        check_update_content.set_label(tr("Updating…", "Обновление…"));
-                        update_row
-                            .set_subtitle(&format!("{} {ver}…", tr("Downloading", "Скачивание")));
-                        let (tx, rx) = async_channel::bounded(1);
-                        let target_clone = target.clone();
-                        runtime().spawn(async move {
-                            let res = updater::download_and_replace_appimage(
-                                &target_clone,
-                                &url,
-                                sha_url.as_deref(),
-                            )
-                            .await;
-                            let _ = tx.send(res).await;
-                        });
-                        let btn = btn.clone();
-                        let update_row = update_row.clone();
-                        let check_update_content = check_update_content.clone();
-                        let dialog = dialog.clone();
-                        glib::spawn_future_local(async move {
-                            if let Ok(res) = rx.recv().await {
-                                match res {
-                                    Ok(()) => {
-                                        update_row.set_subtitle(tr(
-                                            "Updated. Restart to apply.",
-                                            "Обновлено. Перезапустите приложение.",
-                                        ));
-                                        check_update_content.set_label(tr("Restart", "Перезапуск"));
-                                        btn.set_sensitive(true);
-                                        let target_restart = target.clone();
-                                        btn.connect_clicked(move |_| {
-                                            if updater::restart_into_appimage(&target_restart)
-                                                .is_ok()
-                                            {
-                                                std::process::exit(0);
-                                            }
-                                        });
-                                        dialog.add_toast(adw::Toast::new(tr(
-                                            "Update installed",
-                                            "Обновление установлено",
-                                        )));
-                                    }
-                                    Err(e) => {
-                                        update_row.set_subtitle(&e);
-                                        check_update_content.set_label(tr("Retry", "Повторить"));
-                                        btn.set_sensitive(true);
-                                        dialog.add_toast(adw::Toast::new(tr(
-                                            "Update failed",
-                                            "Ошибка обновления",
-                                        )));
-                                    }
+                        Msg::Done(res) => {
+                            match res {
+                                Ok(st) => {
+                                    *ytdlp_status.borrow_mut() = st.clone();
+                                    render_ytdlp_row(&st);
+                                    on_tools_changed(st.clone());
+                                    let ver = st.version.as_deref().unwrap_or("?");
+                                    ytdlp_pct_label.set_label("100%");
+                                    ytdlp_progress_row.set_subtitle(tr("Completed", "Завершено"));
+                                    dialog.add_toast(adw::Toast::new(&format!(
+                                        "{} ({ver})",
+                                        tr("yt-dlp is ready", "yt-dlp готов")
+                                    )));
+                                }
+                                Err(e) => {
+                                    let err_txt = e.to_string();
+                                    append_log_line(
+                                        &ytdlp_prefs_log_view,
+                                        &ytdlp_prefs_log_scroll,
+                                        &format!("ERROR: {err_txt}"),
+                                    );
+                                    render_ytdlp_row(&ytdlp_status.borrow());
+                                    ytdlp_row.set_subtitle(&err_txt);
+                                    ytdlp_progress_row.set_subtitle(&err_txt);
+                                    dialog.add_toast(adw::Toast::new(tr(
+                                        "Failed to download yt-dlp",
+                                        "Не удалось скачать yt-dlp",
+                                    )));
                                 }
                             }
-                        });
-                        return;
-                    }
-                }
-                let _ = gtk4::gio::AppInfo::launch_default_for_uri(
-                    updater::RELEASES_PAGE_URL,
-                    gtk4::gio::AppLaunchContext::NONE,
-                );
-                return;
-            }
-
-            btn.set_sensitive(false);
-            check_update_content.set_label(tr("Checking…", "Проверка…"));
-            update_row.set_subtitle(tr("Checking GitHub releases…", "Проверка релизов…"));
-
-            let (tx, rx) = async_channel::bounded(1);
-            runtime().spawn(async move {
-                let res = updater::check_for_updates(VERSION).await;
-                let _ = tx.send(res).await;
-            });
-
-            let btn = btn.clone();
-            let update_row = update_row.clone();
-            let check_update_content = check_update_content.clone();
-            let dialog = dialog.clone();
-            let pending_update = pending_update.clone();
-
-            glib::spawn_future_local(async move {
-                if let Ok(res) = rx.recv().await {
-                    match res {
-                        Ok(UpdateStatus::UpToDate) => {
-                            update_row.set_subtitle(&format!(
-                                "{} {VERSION}",
-                                tr("Up to date:", "Актуальная версия:")
-                            ));
-                            check_update_content.set_label(tr("Check", "Проверить"));
-                            dialog.add_toast(adw::Toast::new(tr(
-                                "You have the latest version",
-                                "У вас последняя версия",
-                            )));
-                        }
-                        Ok(UpdateStatus::Available {
-                            version,
-                            url,
-                            appimage_url,
-                            sha256_url,
-                        }) => {
-                            let target_url = appimage_url.clone().unwrap_or(url);
-                            *pending_update.borrow_mut() =
-                                Some((version.clone(), target_url, sha256_url));
-                            update_row.set_subtitle(&format!(
-                                "{} {version}",
-                                tr("Available:", "Доступна версия:")
-                            ));
-                            if updater::detect_appimage_target().is_some() && appimage_url.is_some()
-                            {
-                                check_update_content.set_label(tr("Update", "Обновить"));
-                            } else {
-                                check_update_content.set_label(tr("Open", "Открыть"));
-                            }
-                            dialog.add_toast(adw::Toast::new(&format!(
-                                "{} {version}",
-                                tr("New version available:", "Доступна новая версия:")
-                            )));
-                        }
-                        Err(e) => {
-                            update_row.set_subtitle(&e);
-                            check_update_content.set_label(tr("Check", "Проверить"));
-                            dialog.add_toast(adw::Toast::new(tr(
-                                "Could not check updates",
-                                "Не удалось проверить обновления",
-                            )));
+                            btn.set_sensitive(true);
+                            break;
                         }
                     }
-                    btn.set_sensitive(true);
                 }
             });
         });
     }
 
-    dialog.present(Some(parent));
+    dialog.present(Some(&ctx.parent));
+}
+
+fn append_log_line(view: &gtk4::TextView, scroll: &gtk4::ScrolledWindow, line: &str) {
+    let buffer = view.buffer();
+    let mut end = buffer.end_iter();
+    if buffer.char_count() > 0 {
+        buffer.insert(&mut end, "\n");
+    }
+    buffer.insert(&mut end, line);
+    let adj = scroll.vadjustment();
+    let scroll_clone = scroll.clone();
+    glib::idle_add_local_once(move || {
+        let a = scroll_clone.vadjustment();
+        a.set_value((a.upper() - a.page_size()).max(0.0));
+    });
+    let _ = adj;
 }

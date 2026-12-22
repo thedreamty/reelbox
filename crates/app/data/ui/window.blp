@@ -4,9 +4,9 @@ using Adw 1;
 Adw.ApplicationWindow main_window {
   title: "Reelbox";
   default-width: 780;
-  default-height: 680;
+  default-height: 700;
   width-request: 520;
-  height-request: 500;
+  height-request: 520;
 
   content: Adw.ToolbarView {
     [top]
@@ -16,10 +16,15 @@ Adw.ApplicationWindow main_window {
         policy: wide;
       };
 
+      [start]
+      Gtk.Button check_updates_header_btn {
+        icon-name: "view-refresh-symbolic";
+        tooltip-text: "Check for updates";
+      }
+
       [end]
-      Gtk.Button prefs_btn {
-        icon-name: "preferences-system-symbolic";
-        tooltip-text: "Preferences";
+      Gtk.MenuButton menu_button {
+        icon-name: "open-menu-symbolic";
       }
 
       [end]
@@ -36,9 +41,16 @@ Adw.ApplicationWindow main_window {
       button-label: "Install yt-dlp";
     }
 
+    [top]
+    Adw.Banner clipboard_banner {
+      revealed: false;
+      title: "Link found in clipboard";
+      button-label: "Paste";
+    }
+
     content: Adw.ToastOverlay toast_overlay {
       child: Adw.ViewStack view_stack {
-        Adw.ViewStackPage {
+        Adw.ViewStackPage download_page {
           name: "download";
           title: "Download";
           icon-name: "folder-download-symbolic";
@@ -47,15 +59,69 @@ Adw.ApplicationWindow main_window {
             hscrollbar-policy: never;
 
             child: Adw.Clamp {
-              maximum-size: 680;
-              margin-top: 24;
-              margin-bottom: 28;
-              margin-start: 20;
-              margin-end: 20;
+              maximum-size: 640;
+              margin-top: 20;
+              margin-bottom: 24;
+              margin-start: 16;
+              margin-end: 16;
 
               child: Gtk.Box {
                 orientation: vertical;
-                spacing: 18;
+                spacing: 20;
+
+                Gtk.Box ytdlp_install_card {
+                  visible: false;
+                  orientation: vertical;
+                  spacing: 10;
+                  styles ["log-card"]
+
+                  Gtk.Box {
+                    orientation: horizontal;
+                    spacing: 8;
+
+                    Gtk.Label ytdlp_install_title {
+                      hexpand: true;
+                      halign: start;
+                      label: "Installing yt-dlp";
+                      styles ["heading"]
+                    }
+
+                    Gtk.Label ytdlp_install_pct {
+                      label: "0%";
+                      styles ["meta-badge"]
+                    }
+
+                    Gtk.Button ytdlp_install_cancel_btn {
+                      visible: false;
+                      icon-name: "process-stop-symbolic";
+                      tooltip-text: "Cancel";
+                      styles ["flat", "circular"]
+                    }
+
+                    Gtk.Button ytdlp_install_close_btn {
+                      visible: false;
+                      icon-name: "window-close-symbolic";
+                      styles ["flat", "circular"]
+                    }
+                  }
+
+                  Gtk.ProgressBar ytdlp_install_progress {
+                    fraction: 0;
+                  }
+
+                  Gtk.ScrolledWindow ytdlp_log_scroll {
+                    height-request: 140;
+                    hscrollbar-policy: automatic;
+                    vscrollbar-policy: automatic;
+
+                    child: Gtk.TextView ytdlp_log_view {
+                      editable: false;
+                      cursor-visible: false;
+                      wrap-mode: word_char;
+                      styles ["log-view"]
+                    };
+                  }
+                }
 
                 Gtk.Box {
                   orientation: horizontal;
@@ -192,38 +258,78 @@ Adw.ApplicationWindow main_window {
                   }
                 }
 
-                Gtk.Box {
-                  orientation: vertical;
-                  spacing: 10;
+                Adw.PreferencesGroup presets_group {
+                  title: "Presets";
 
-                  Gtk.Label quality_section_label {
-                    halign: start;
-                    label: "FORMAT";
-                    styles ["section-label"]
-                  }
-
-                  Gtk.FlowBox preset_grid {
-                    selection-mode: none;
-                    homogeneous: true;
-                    min-children-per-line: 2;
-                    max-children-per-line: 3;
-                    row-spacing: 10;
+                  Gtk.Grid preset_grid {
                     column-spacing: 10;
+                    row-spacing: 10;
+                    column-homogeneous: true;
+                    row-homogeneous: true;
+                    hexpand: true;
                   }
                 }
 
-                Gtk.Box {
-                  orientation: horizontal;
-                  spacing: 16;
-                  halign: start;
+                Adw.PreferencesGroup advanced_group {
+                  Adw.ExpanderRow advanced_expander {
+                    title: "Advanced options";
+                    expanded: false;
 
-                  Gtk.CheckButton subtitles_check {
-                    label: "Subtitles";
-                  }
+                    Adw.ComboRow quality_row {
+                      title: "Max resolution";
+                    }
 
-                  Gtk.CheckButton embed_thumb_check {
-                    label: "Embed thumbnail";
-                    active: true;
+                    Adw.ComboRow fps_row {
+                      title: "Max FPS";
+                    }
+
+                    Adw.SpinRow bitrate_row {
+                      title: "Max bitrate (Mbps)";
+                      adjustment: Gtk.Adjustment {
+                        lower: 0;
+                        upper: 100;
+                        step-increment: 1;
+                        page-increment: 5;
+                        value: 0;
+                      };
+                    }
+
+                    Adw.ComboRow container_row {
+                      title: "Container";
+                    }
+
+                    Adw.ComboRow audio_format_row {
+                      title: "Audio format";
+                    }
+
+                    Adw.SwitchRow subtitles_row {
+                      title: "Subtitles";
+                    }
+
+                    Adw.ComboRow subtitle_lang_row {
+                      title: "Subtitle language";
+                    }
+
+                    Adw.SwitchRow subtitles_separate_row {
+                      title: "Save subtitles separately (.srt)";
+                    }
+
+                    Adw.SwitchRow sponsorblock_row {
+                      title: "SponsorBlock (skip ads/intro)";
+                    }
+
+                    Adw.EntryRow clip_start_row {
+                      title: "Trim start (MM:SS)";
+                    }
+
+                    Adw.EntryRow clip_end_row {
+                      title: "Trim end (MM:SS)";
+                    }
+
+                    Adw.SwitchRow embed_thumb_row {
+                      title: "Embed thumbnail";
+                      active: true;
+                    }
                   }
                 }
 
@@ -231,7 +337,6 @@ Adw.ApplicationWindow main_window {
                   orientation: horizontal;
                   spacing: 12;
                   halign: end;
-                  margin-top: 6;
 
                   Gtk.Button download_btn {
                     styles ["suggested-action", "pill"]
@@ -336,6 +441,31 @@ Adw.ApplicationWindow main_window {
                   child: Gtk.Box {
                     orientation: vertical;
                     spacing: 12;
+
+                    Gtk.Box {
+                      orientation: horizontal;
+                      spacing: 8;
+
+                      Gtk.SearchEntry history_search_entry {
+                        hexpand: true;
+                        placeholder-text: "Search history…";
+                      }
+
+                      Gtk.ToggleButton history_filter_all {
+                        label: "All";
+                        active: true;
+                      }
+
+                      Gtk.ToggleButton history_filter_video {
+                        label: "Video";
+                        group: history_filter_all;
+                      }
+
+                      Gtk.ToggleButton history_filter_audio {
+                        label: "Audio";
+                        group: history_filter_all;
+                      }
+                    }
 
                     Gtk.Box {
                       orientation: horizontal;

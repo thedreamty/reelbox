@@ -2,14 +2,13 @@ use serde::Deserialize;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command as StdCommand, Stdio};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::process::Command;
 
 use reelbox_core::{deps, sha256::sha256_file_hex};
 
 const LATEST_RELEASE_API: &str = "https://api.github.com/repos/thedreamty/reelbox/releases/latest";
 pub const REPO_URL: &str = "https://github.com/thedreamty/reelbox";
-pub const RELEASES_PAGE_URL: &str = "https://github.com/thedreamty/reelbox/releases";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UpdateStatus {
@@ -20,6 +19,14 @@ pub enum UpdateStatus {
         appimage_url: Option<String>,
         sha256_url: Option<String>,
     },
+}
+
+#[derive(Debug, Clone)]
+pub struct SelfUpdateInfo {
+    pub version: String,
+    pub appimage_url: String,
+    pub sha256_url: String,
+    pub target: PathBuf,
 }
 
 #[derive(Debug, Deserialize)]
@@ -36,6 +43,7 @@ struct ReleaseResponse {
     assets: Vec<ReleaseAsset>,
 }
 
+/// Return the writable AppImage file path when running from an AppImage, if self-update is safe.
 pub fn detect_appimage_target() -> Option<PathBuf> {
     let raw = std::env::var_os("APPIMAGE")?;
     let path = PathBuf::from(raw);
@@ -85,6 +93,7 @@ fn find_appimage_assets(assets: &[ReleaseAsset], suffix: &str) -> (Option<String
     (appimage_url, sha256_url)
 }
 
+/// Parse the first hex SHA-256 token from a `.sha256` file body.
 pub fn parse_sha256_text(text: &str) -> Result<String, String> {
     let token = text
         .split_whitespace()
@@ -98,9 +107,10 @@ pub fn parse_sha256_text(text: &str) -> Result<String, String> {
     Ok(token)
 }
 
+/// Check GitHub Releases API for a newer version of Reelbox.
 pub async fn check_for_updates(current_version: &str) -> Result<UpdateStatus, String> {
     let ua = format!("reelbox/{current_version}");
-    let out = Command::new("curl")
+    let fut = Command::new("curl")
         .args([
             "-sSL",
             "-w",
@@ -116,13 +126,23 @@ pub async fn check_for_updates(current_version: &str) -> Result<UpdateStatus, St
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
-        .output()
+        .output();
+
+    let output = tokio::time::timeout(Duration::from_secs(10), fut)
         .await
+        .map_err(|_| "timeout".to_string())?
         .map_err(|e| e.to_string())?;
 
-    let raw = String::from_utf8_lossy(&out.stdout);
-    let (body, code) = raw.rsplit_once('\n').unwrap_or((raw.as_ref(), ""));
-    let code = code.trim();
+    if !output.status.success() {
+        return Err(format!("curl exit {:?}", output.status.code()));
+    }
+
+    let raw = String::from_utf8_lossy(&output.stdout);
+    let (body, code) = raw
+        .rsplit_once('\n')
+        .map(|(b, c)| (b, c.trim()))
+        .unwrap_or((raw.as_ref(), ""));
+
     if code == "404" {
         return Ok(UpdateStatus::UpToDate);
     }
@@ -130,13 +150,14 @@ pub async fn check_for_updates(current_version: &str) -> Result<UpdateStatus, St
         return Err(format!("HTTP {code}"));
     }
 
-    let release: ReleaseResponse = serde_json::from_str(body).map_err(|e| e.to_string())?;
-    let remote = release.tag_name.trim().trim_start_matches('v');
-    if is_newer_version(remote, current_version) {
-        let (appimage_url, sha256_url) =
-            find_appimage_assets(&release.assets, &current_appimage_suffix());
+    let release: ReleaseResponse =
+        serde_json::from_str(body).map_err(|e| format!("invalid JSON: {e}"))?;
+
+    if is_newer_version(current_version, &release.tag_name) {
+        let suffix = current_appimage_suffix();
+        let (appimage_url, sha256_url) = find_appimage_assets(&release.assets, &suffix);
         Ok(UpdateStatus::Available {
-            version: remote.to_string(),
+            version: release.tag_name,
             url: release.html_url,
             appimage_url,
             sha256_url,
@@ -146,92 +167,121 @@ pub async fn check_for_updates(current_version: &str) -> Result<UpdateStatus, St
     }
 }
 
-pub fn is_newer_version(remote: &str, current: &str) -> bool {
-    let parse = |v: &str| -> Vec<u64> {
-        v.trim_start_matches('v')
-            .split(['.', '-'])
-            .take_while(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
-            .filter_map(|p| p.parse::<u64>().ok())
-            .collect()
-    };
-    let r = parse(remote);
-    let c = parse(current);
-    r > c
-}
-
-pub async fn download_and_replace_appimage(
-    target: &Path,
+/// Download a verified AppImage update and atomically replace `target`.
+pub async fn install_appimage_update(
     appimage_url: &str,
-    sha256_url: Option<&str>,
+    sha256_url: &str,
+    target: &Path,
 ) -> Result<(), String> {
     let parent = target
         .parent()
-        .ok_or_else(|| "invalid AppImage target directory".to_string())?;
-    let tmp_path = parent.join(format!(".reelbox-update-{}.AppImage", std::process::id()));
+        .ok_or_else(|| "target AppImage has no parent directory".to_string())?;
+    let ts = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let work = std::env::temp_dir().join(format!("reelbox-update-{}-{ts}", std::process::id()));
+    std::fs::create_dir_all(&work).map_err(|e| e.to_string())?;
+    let sha_file = work.join("update.sha256");
 
-    deps::download_url_to_file(appimage_url, &tmp_path)
-        .await
-        .map_err(|e| e.to_string())?;
+    let file_name = target
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| "Reelbox.AppImage".to_string());
+    let staged_appimage = parent.join(format!(".{file_name}.update-{}-{ts}", std::process::id()));
 
-    if let Some(sha_url) = sha256_url {
-        let sha_path = parent.join(format!(".reelbox-update-{}.sha256", std::process::id()));
-        if let Err(e) = deps::download_url_to_file(sha_url, &sha_path).await {
-            let _ = std::fs::remove_file(&tmp_path);
-            return Err(e.to_string());
-        }
-        let sha_text = std::fs::read_to_string(&sha_path).map_err(|e| e.to_string())?;
-        let _ = std::fs::remove_file(&sha_path);
-        let expected = match parse_sha256_text(&sha_text) {
-            Ok(h) => h,
-            Err(e) => {
-                let _ = std::fs::remove_file(&tmp_path);
-                return Err(e);
-            }
-        };
-        let tmp_clone = tmp_path.clone();
-        let actual = tokio::task::spawn_blocking(move || sha256_file_hex(&tmp_clone))
+    let res = async {
+        deps::download_url_to_file(sha256_url, &sha_file)
+            .await
+            .map_err(|e| e.to_string())?;
+        let sha_text = std::fs::read_to_string(&sha_file)
+            .map_err(|e| format!("failed to read checksum: {e}"))?;
+        let expected_sha = parse_sha256_text(&sha_text)?;
+
+        deps::download_url_to_file(appimage_url, &staged_appimage)
+            .await
+            .map_err(|e| e.to_string())?;
+
+        let staged_clone = staged_appimage.clone();
+        let actual_sha = tokio::task::spawn_blocking(move || sha256_file_hex(&staged_clone))
             .await
             .map_err(|e| e.to_string())?
-            .map_err(|e| e.to_string())?;
-        if actual != expected {
-            let _ = std::fs::remove_file(&tmp_path);
+            .map_err(|e| format!("failed to hash update: {e}"))?;
+
+        if actual_sha != expected_sha {
             return Err("SHA-256 mismatch".to_string());
+        }
+
+        let mut perms = std::fs::metadata(&staged_appimage)
+            .map_err(|e| format!("stat failed: {e}"))?
+            .permissions();
+        perms.set_mode(0o755);
+        std::fs::set_permissions(&staged_appimage, perms)
+            .map_err(|e| format!("chmod failed: {e}"))?;
+
+        std::fs::rename(&staged_appimage, target)
+            .map_err(|e| format!("failed to replace AppImage: {e}"))?;
+        Ok(())
+    }
+    .await;
+
+    let _ = std::fs::remove_dir_all(&work);
+    if res.is_err() {
+        let _ = std::fs::remove_file(&staged_appimage);
+    }
+    res
+}
+
+fn filter_mount_paths(val: &str) -> String {
+    val.split(':')
+        .filter(|part| !part.is_empty() && !part.starts_with("/tmp/.mount_"))
+        .collect::<Vec<_>>()
+        .join(":")
+}
+
+/// Spawn the newly updated AppImage with a clean environment (without stale mount variables).
+pub fn restart_into(target: &Path) -> Result<(), String> {
+    let mut cmd = StdCommand::new(target);
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .env_remove("APPDIR")
+        .env_remove("APPIMAGE")
+        .env_remove("ARGV0")
+        .env_remove("OWD");
+
+    for var in ["PATH", "LD_LIBRARY_PATH", "XDG_DATA_DIRS"] {
+        if let Ok(val) = std::env::var(var) {
+            let cleaned = filter_mount_paths(&val);
+            if cleaned.is_empty() {
+                cmd.env_remove(var);
+            } else {
+                cmd.env(var, cleaned);
+            }
         }
     }
 
-    let mut perms = std::fs::metadata(&tmp_path)
-        .map_err(|e| e.to_string())?
-        .permissions();
-    perms.set_mode(0o755);
-    std::fs::set_permissions(&tmp_path, perms).map_err(|e| e.to_string())?;
-
-    std::fs::rename(&tmp_path, target).map_err(|e| e.to_string())?;
+    cmd.spawn()
+        .map_err(|e| format!("failed to restart Reelbox: {e}"))?;
     Ok(())
 }
 
-pub fn restart_into_appimage(target: &Path) -> Result<(), String> {
-    let mut cmd = StdCommand::new(target);
-    cmd.env_remove("APPDIR")
-        .env_remove("APPIMAGE")
-        .env_remove("ARGV0")
-        .env_remove("OWD")
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
+/// Compare two semver-like strings (`"0.1.0"` vs `"v0.2.0"`).
+pub fn is_newer_version(current: &str, candidate: &str) -> bool {
+    let (Some(cur), Some(cand)) = (parse_semver(current), parse_semver(candidate)) else {
+        return false;
+    };
+    cand > cur
+}
 
-    for var in ["PATH", "LD_LIBRARY_PATH", "XDG_DATA_DIRS"] {
-        if let Some(val) = std::env::var_os(var) {
-            let filtered: Vec<PathBuf> = std::env::split_paths(&val)
-                .filter(|p| !p.to_string_lossy().starts_with("/tmp/.mount_"))
-                .collect();
-            if let Ok(joined) = std::env::join_paths(filtered) {
-                cmd.env(var, joined);
-            }
-        }
-    }
-
-    cmd.spawn().map_err(|e| e.to_string())?;
-    Ok(())
+fn parse_semver(raw: &str) -> Option<(u64, u64, u64)> {
+    let stripped = raw.trim().strip_prefix('v').unwrap_or(raw.trim());
+    let base = stripped.split(['-', '+']).next()?;
+    let mut parts = base.split('.');
+    let major = parts.next()?.parse::<u64>().ok()?;
+    let minor = parts.next().unwrap_or("0").parse::<u64>().ok()?;
+    let patch = parts.next().unwrap_or("0").parse::<u64>().ok()?;
+    Some((major, minor, patch))
 }
 
 #[cfg(test)]
@@ -239,10 +289,48 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_is_newer_version() {
-        assert!(is_newer_version("0.2.0", "0.1.0"));
-        assert!(is_newer_version("v0.1.1", "0.1.0"));
-        assert!(!is_newer_version("0.1.0", "0.1.0"));
-        assert!(!is_newer_version("0.0.9", "0.1.0"));
+    fn compares_semver_tags() {
+        assert!(is_newer_version("0.1.0", "v0.1.1"));
+        assert!(is_newer_version("0.1.0", "v0.2.0"));
+        assert!(is_newer_version("0.9.9", "1.0.0"));
+        assert!(!is_newer_version("0.1.0", "v0.1.0"));
+        assert!(!is_newer_version("0.2.0", "v0.1.9"));
+        assert!(!is_newer_version("0.1.0", "invalid"));
+    }
+
+    #[test]
+    fn finds_matching_appimage_and_sha_assets() {
+        let assets = vec![
+            ReleaseAsset {
+                name: "Reelbox-0.1.0-x86_64.AppImage".into(),
+                browser_download_url: "https://example/app.AppImage".into(),
+            },
+            ReleaseAsset {
+                name: "Reelbox-0.1.0-x86_64.AppImage.sha256".into(),
+                browser_download_url: "https://example/app.AppImage.sha256".into(),
+            },
+        ];
+        let (img, sha) = find_appimage_assets(&assets, "-x86_64.AppImage");
+        assert_eq!(img.as_deref(), Some("https://example/app.AppImage"));
+        assert_eq!(sha.as_deref(), Some("https://example/app.AppImage.sha256"));
+    }
+
+    #[test]
+    fn parses_sha256_file_text() {
+        let good = "7adb82c9634e015df3b34d7eef44a2a0fde4cd2a5d302a886e438e47f15c1739  Reelbox-0.1.0-x86_64.AppImage\n";
+        assert_eq!(
+            parse_sha256_text(good).unwrap(),
+            "7adb82c9634e015df3b34d7eef44a2a0fde4cd2a5d302a886e438e47f15c1739"
+        );
+        assert!(parse_sha256_text("not-a-hash").is_err());
+    }
+
+    #[test]
+    fn filters_stale_appimage_mount_entries_from_env() {
+        assert_eq!(
+            filter_mount_paths("/usr/bin:/tmp/.mount_ReelboAbc/usr/bin:/usr/local/bin"),
+            "/usr/bin:/usr/local/bin"
+        );
+        assert_eq!(filter_mount_paths("/tmp/.mount_Only/usr/lib"), "");
     }
 }
