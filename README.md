@@ -70,6 +70,16 @@ curl -fsSL https://raw.githubusercontent.com/thedreamty/reelbox/main/scripts/uni
 
 A clean native GNOME app for downloading videos, audio, subtitles, and playlists from over 1,700 websites using `yt-dlp`.
 
+## Screenshots
+
+<p align="center">
+  <img src="docs/screenshots/download.png" width="48%" alt="Download view with 3x2 presets" />
+  <img src="docs/screenshots/advanced.png" width="48%" alt="Advanced options" />
+</p>
+<p align="center">
+  <img src="docs/screenshots/queue.png" width="60%" alt="Active download queue" />
+</p>
+
 ## Supported Sites
 
 YouTube (including Shorts & playlists), Twitch, Kick, TikTok, Instagram, X (Twitter), Reddit, VK, Rutube, Dzen, SoundCloud, Bandcamp, Vimeo, Dailymotion, Bilibili, Pinterest, public Telegram posts, and direct media URLs. *(Private or age-restricted videos may require browser cookies in Preferences.)*

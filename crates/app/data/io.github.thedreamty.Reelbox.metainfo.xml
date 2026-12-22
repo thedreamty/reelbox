@@ -26,6 +26,20 @@
     <color type="primary" scheme_preference="light">#3584e4</color>
     <color type="primary" scheme_preference="dark">#1c71d8</color>
   </branding>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Download view with quick 3x2 quality presets</caption>
+      <image>https://raw.githubusercontent.com/thedreamty/reelbox/main/docs/screenshots/download.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Advanced options with trimming, SponsorBlock, and format controls</caption>
+      <image>https://raw.githubusercontent.com/thedreamty/reelbox/main/docs/screenshots/advanced.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Download queue with live progress, speed, and log viewer</caption>
+      <image>https://raw.githubusercontent.com/thedreamty/reelbox/main/docs/screenshots/queue.png</image>
+    </screenshot>
+  </screenshots>
   <recommends>
     <control>pointing</control>
     <control>keyboard</control>
