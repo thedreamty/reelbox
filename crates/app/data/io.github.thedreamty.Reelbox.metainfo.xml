@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.thedreamty.Reelbox</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Reelbox</name>
+  <summary>Download video and audio natively in GNOME</summary>
+  <developer id="io.github.thedreamty">
+    <name>Dreamty</name>
+  </developer>
+  <description>
+    <p>
+      Reelbox is a clean native GNOME app for downloading videos, audio, subtitles,
+      and playlists from hundreds of websites using yt-dlp.
+    </p>
+    <ul>
+      <li>Link preview with thumbnail, title, author, and duration</li>
+      <li>Simple quality presets for video and audio (MP3 / Opus)</li>
+      <li>Download queue with live progress, speed, cancel, and retry</li>
+      <li>History with quick open and repeat actions</li>
+      <li>One-click yt-dlp install and update with checksum verification</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">io.github.thedreamty.Reelbox.desktop</launchable>
+  <branding>
+    <color type="primary" scheme_preference="light">#3584e4</color>
+    <color type="primary" scheme_preference="dark">#1c71d8</color>
+  </branding>
+  <recommends>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </recommends>
+  <url type="homepage">https://github.com/thedreamty/reelbox</url>
+  <url type="bugtracker">https://github.com/thedreamty/reelbox/issues</url>
+  <url type="vcs-browser">https://github.com/thedreamty/reelbox</url>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.0" date="2026-12-22">
+      <url type="details">https://github.com/thedreamty/reelbox/releases/tag/v0.1.0</url>
+      <description>
+        <p>Initial release with link preview, quality presets, download queue, history, English and Russian UI, one-click yt-dlp installation, browser cookies, proxy support, and AppImage self-updates.</p>
+      </description>
+    </release>
+  </releases>
+</component>

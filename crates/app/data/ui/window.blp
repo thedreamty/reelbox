@@ -1,0 +1,371 @@
+using Gtk 4.0;
+using Adw 1;
+
+Adw.ApplicationWindow main_window {
+  title: "Reelbox";
+  default-width: 780;
+  default-height: 680;
+  width-request: 520;
+  height-request: 500;
+
+  content: Adw.ToolbarView {
+    [top]
+    Adw.HeaderBar {
+      title-widget: Adw.ViewSwitcher view_switcher {
+        stack: view_stack;
+        policy: wide;
+      };
+
+      [end]
+      Gtk.Button prefs_btn {
+        icon-name: "preferences-system-symbolic";
+        tooltip-text: "Preferences";
+      }
+
+      [end]
+      Gtk.Button github_btn {
+        icon-name: "github-symbolic";
+        tooltip-text: "GitHub";
+      }
+    }
+
+    [top]
+    Adw.Banner ytdlp_banner {
+      revealed: false;
+      title: "yt-dlp is not installed";
+      button-label: "Install yt-dlp";
+    }
+
+    content: Adw.ToastOverlay toast_overlay {
+      child: Adw.ViewStack view_stack {
+        Adw.ViewStackPage {
+          name: "download";
+          title: "Download";
+          icon-name: "folder-download-symbolic";
+
+          child: Gtk.ScrolledWindow {
+            hscrollbar-policy: never;
+
+            child: Adw.Clamp {
+              maximum-size: 680;
+              margin-top: 24;
+              margin-bottom: 28;
+              margin-start: 20;
+              margin-end: 20;
+
+              child: Gtk.Box {
+                orientation: vertical;
+                spacing: 18;
+
+                Gtk.Box {
+                  orientation: horizontal;
+                  spacing: 8;
+
+                  Gtk.Entry url_entry {
+                    hexpand: true;
+                    placeholder-text: "Paste a link…";
+                    input-purpose: url;
+                    primary-icon-name: "insert-link-symbolic";
+                  }
+
+                  Gtk.Button paste_btn {
+                    icon-name: "edit-paste-symbolic";
+                    tooltip-text: "Paste";
+                  }
+
+                  Gtk.Button fetch_btn {
+                    tooltip-text: "Preview";
+                    child: Adw.ButtonContent fetch_btn_content {
+                      icon-name: "system-search-symbolic";
+                      label: "Preview";
+                    };
+                  }
+                }
+
+                Gtk.Box fetch_spinner_row {
+                  visible: false;
+                  halign: center;
+                  spacing: 8;
+
+                  Gtk.Spinner fetch_spinner {
+                    spinning: true;
+                  }
+
+                  Gtk.Label fetch_status_label {
+                    label: "Loading info…";
+                    styles ["dim-label"]
+                  }
+                }
+
+                Gtk.Box preview_card {
+                  visible: false;
+                  orientation: horizontal;
+                  spacing: 14;
+                  styles ["preview-card"]
+
+                  Gtk.Picture preview_thumb {
+                    width-request: 160;
+                    height-request: 90;
+                    content-fit: cover;
+                    can-shrink: true;
+                    styles ["preview-thumb"]
+                  }
+
+                  Gtk.Box {
+                    orientation: vertical;
+                    hexpand: true;
+                    valign: center;
+                    spacing: 6;
+
+                    Gtk.Label preview_title {
+                      halign: start;
+                      xalign: 0;
+                      wrap: true;
+                      lines: 2;
+                      ellipsize: end;
+                      styles ["heading"]
+                    }
+
+                    Gtk.Label preview_uploader {
+                      halign: start;
+                      xalign: 0;
+                      ellipsize: end;
+                      styles ["dim-label"]
+                    }
+
+                    Gtk.Box {
+                      orientation: horizontal;
+                      spacing: 6;
+
+                      Gtk.Label preview_site_badge {
+                        visible: false;
+                        styles ["meta-badge"]
+                      }
+
+                      Gtk.Label preview_duration_badge {
+                        visible: false;
+                        styles ["meta-badge"]
+                      }
+
+                      Gtk.Label preview_playlist_badge {
+                        visible: false;
+                        styles ["meta-badge"]
+                      }
+                    }
+                  }
+                }
+
+                Gtk.Box playlist_range_row {
+                  visible: false;
+                  orientation: horizontal;
+                  spacing: 12;
+                  halign: start;
+
+                  Gtk.Label playlist_range_label {
+                    label: "Playlist range";
+                    styles ["dim-label"]
+                  }
+
+                  Gtk.SpinButton playlist_start_spin {
+                    adjustment: Gtk.Adjustment {
+                      lower: 0;
+                      upper: 9999;
+                      step-increment: 1;
+                      value: 0;
+                    };
+                    numeric: true;
+                  }
+
+                  Gtk.Label {
+                    label: "–";
+                    styles ["dim-label"]
+                  }
+
+                  Gtk.SpinButton playlist_end_spin {
+                    adjustment: Gtk.Adjustment {
+                      lower: 0;
+                      upper: 9999;
+                      step-increment: 1;
+                      value: 0;
+                    };
+                    numeric: true;
+                  }
+                }
+
+                Gtk.Box {
+                  orientation: vertical;
+                  spacing: 10;
+
+                  Gtk.Label quality_section_label {
+                    halign: start;
+                    label: "FORMAT";
+                    styles ["section-label"]
+                  }
+
+                  Gtk.FlowBox preset_grid {
+                    selection-mode: none;
+                    homogeneous: true;
+                    min-children-per-line: 2;
+                    max-children-per-line: 3;
+                    row-spacing: 10;
+                    column-spacing: 10;
+                  }
+                }
+
+                Gtk.Box {
+                  orientation: horizontal;
+                  spacing: 16;
+                  halign: start;
+
+                  Gtk.CheckButton subtitles_check {
+                    label: "Subtitles";
+                  }
+
+                  Gtk.CheckButton embed_thumb_check {
+                    label: "Embed thumbnail";
+                    active: true;
+                  }
+                }
+
+                Gtk.Box {
+                  orientation: horizontal;
+                  spacing: 12;
+                  halign: end;
+                  margin-top: 6;
+
+                  Gtk.Button download_btn {
+                    styles ["suggested-action", "pill"]
+                    child: Adw.ButtonContent download_btn_content {
+                      icon-name: "folder-download-symbolic";
+                      label: "Download";
+                    };
+                  }
+                }
+              };
+            };
+          };
+        }
+
+        Adw.ViewStackPage queue_page {
+          name: "queue";
+          title: "Queue";
+          icon-name: "view-list-symbolic";
+
+          child: Gtk.Stack queue_stack {
+            Gtk.StackPage {
+              name: "empty";
+              child: Adw.StatusPage queue_empty_page {
+                icon-name: "folder-download-symbolic";
+                title: "Queue is empty";
+                description: "Paste a link on the Download tab to start.";
+              };
+            }
+
+            Gtk.StackPage {
+              name: "list";
+              child: Gtk.ScrolledWindow {
+                hscrollbar-policy: never;
+
+                child: Adw.Clamp {
+                  maximum-size: 720;
+                  margin-top: 18;
+                  margin-bottom: 24;
+                  margin-start: 18;
+                  margin-end: 18;
+
+                  child: Gtk.Box {
+                    orientation: vertical;
+                    spacing: 12;
+
+                    Gtk.Box {
+                      orientation: horizontal;
+
+                      Gtk.Label queue_summary_label {
+                        hexpand: true;
+                        halign: start;
+                        styles ["dim-label"]
+                      }
+
+                      Gtk.Button clear_queue_btn {
+                        child: Adw.ButtonContent clear_queue_content {
+                          icon-name: "edit-clear-all-symbolic";
+                          label: "Clear finished";
+                        };
+                        styles ["flat"]
+                      }
+                    }
+
+                    Gtk.Box queue_list_box {
+                      orientation: vertical;
+                      spacing: 10;
+                    }
+                  };
+                };
+              };
+            }
+          };
+        }
+
+        Adw.ViewStackPage history_page {
+          name: "history";
+          title: "History";
+          icon-name: "document-open-recent-symbolic";
+
+          child: Gtk.Stack history_stack {
+            Gtk.StackPage {
+              name: "empty";
+              child: Adw.StatusPage history_empty_page {
+                icon-name: "document-open-recent-symbolic";
+                title: "No downloads yet";
+                description: "Completed files will appear here.";
+              };
+            }
+
+            Gtk.StackPage {
+              name: "list";
+              child: Gtk.ScrolledWindow {
+                hscrollbar-policy: never;
+
+                child: Adw.Clamp {
+                  maximum-size: 720;
+                  margin-top: 18;
+                  margin-bottom: 24;
+                  margin-start: 18;
+                  margin-end: 18;
+
+                  child: Gtk.Box {
+                    orientation: vertical;
+                    spacing: 12;
+
+                    Gtk.Box {
+                      orientation: horizontal;
+
+                      Gtk.Label history_summary_label {
+                        hexpand: true;
+                        halign: start;
+                        styles ["dim-label"]
+                      }
+
+                      Gtk.Button clear_history_btn {
+                        child: Adw.ButtonContent clear_history_content {
+                          icon-name: "user-trash-symbolic";
+                          label: "Clear history";
+                        };
+                        styles ["flat"]
+                      }
+                    }
+
+                    Gtk.ListBox history_list_box {
+                      selection-mode: none;
+                      styles ["boxed-list"]
+                    }
+                  };
+                };
+              };
+            }
+          };
+        }
+      };
+    };
+  };
+}

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gresources>
+  <gresource prefix="/io/github/thedreamty/Reelbox">
+    <file compressed="true" preprocess="xml-stripblanks">ui/window.ui</file>
+    <file compressed="true" preprocess="xml-stripblanks">ui/preferences_dialog.ui</file>
+    <file compressed="true">style.css</file>
+  </gresource>
+  <gresource prefix="/io/github/thedreamty/Reelbox/icons/scalable/apps">
+    <file alias="io.github.thedreamty.Reelbox.svg">io.github.thedreamty.Reelbox.svg</file>
+  </gresource>
+  <gresource prefix="/io/github/thedreamty/Reelbox/icons/scalable/actions">
+    <file alias="github-symbolic.svg">github-symbolic.svg</file>
+  </gresource>
+</gresources>

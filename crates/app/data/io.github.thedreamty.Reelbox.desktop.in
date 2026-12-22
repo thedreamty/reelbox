@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Reelbox
+Comment=Download video and audio from the web with yt-dlp
+Exec=reelbox
+Icon=io.github.thedreamty.Reelbox
+Terminal=false
+Type=Application
+Categories=AudioVideo;Network;GTK;
+Keywords=video;audio;download;yt-dlp;youtube;playlist;mp3;mp4;
+StartupNotify=true

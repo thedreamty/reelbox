@@ -1,0 +1,23 @@
+[package]
+name = "reelbox"
+description = "Native GNOME video and audio downloader powered by yt-dlp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "reelbox"
+path = "src/main.rs"
+
+[dependencies]
+async-channel.workspace = true
+gtk4.workspace = true
+libadwaita.workspace = true
+reelbox-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true

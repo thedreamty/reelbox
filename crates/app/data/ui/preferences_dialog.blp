@@ -1,0 +1,124 @@
+using Gtk 4.0;
+using Adw 1;
+
+Adw.PreferencesDialog preferences_dialog {
+  title: "Preferences";
+
+  Adw.PreferencesPage general_page {
+    title: "General";
+    icon-name: "preferences-system-symbolic";
+
+    Adw.PreferencesGroup lang_group {
+      title: "Language";
+
+      Adw.ComboRow language_row {
+        title: "Interface language";
+      }
+    }
+
+    Adw.PreferencesGroup downloads_group {
+      title: "Downloads";
+
+      Adw.ActionRow download_dir_row {
+        title: "Download folder";
+        subtitle: "";
+
+        [suffix]
+        Gtk.Button choose_dir_btn {
+          valign: center;
+          child: Adw.ButtonContent choose_dir_content {
+            icon-name: "folder-symbolic";
+            label: "Choose";
+          };
+        }
+      }
+
+      Adw.ComboRow template_row {
+        title: "Filename template";
+      }
+
+      Adw.EntryRow custom_template_row {
+        title: "Custom template";
+      }
+
+      Adw.SpinRow concurrent_row {
+        title: "Simultaneous downloads";
+        adjustment: Gtk.Adjustment {
+          lower: 1;
+          upper: 4;
+          step-increment: 1;
+          value: 2;
+        };
+      }
+
+      Adw.SwitchRow default_metadata_row {
+        title: "Embed metadata";
+        active: true;
+      }
+
+      Adw.SwitchRow default_thumb_row {
+        title: "Embed thumbnail";
+        active: true;
+      }
+
+      Adw.SwitchRow default_subs_row {
+        title: "Download subtitles";
+        active: false;
+      }
+    }
+
+    Adw.PreferencesGroup tools_group {
+      title: "Tools";
+
+      Adw.ActionRow ytdlp_row {
+        title: "yt-dlp";
+        subtitle: "Checking…";
+
+        [suffix]
+        Gtk.Button ytdlp_action_btn {
+          valign: center;
+          styles ["suggested-action"]
+          child: Adw.ButtonContent ytdlp_action_content {
+            icon-name: "folder-download-symbolic";
+            label: "Install";
+          };
+        }
+      }
+
+      Adw.ActionRow ffmpeg_row {
+        title: "ffmpeg";
+        subtitle: "Checking…";
+      }
+    }
+
+    Adw.PreferencesGroup network_group {
+      title: "Cookies & Proxy";
+
+      Adw.ComboRow cookies_row {
+        title: "Cookies from browser";
+      }
+
+      Adw.EntryRow proxy_row {
+        title: "Proxy";
+      }
+    }
+
+    Adw.PreferencesGroup updates_group {
+      title: "Updates";
+
+      Adw.ActionRow update_row {
+        title: "Reelbox";
+        subtitle: "";
+
+        [suffix]
+        Gtk.Button check_update_btn {
+          valign: center;
+          child: Adw.ButtonContent check_update_content {
+            icon-name: "view-refresh-symbolic";
+            label: "Check";
+          };
+        }
+      }
+    }
+  }
+}
